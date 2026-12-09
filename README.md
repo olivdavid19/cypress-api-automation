@@ -1,6 +1,6 @@
 # Cypress API Test Automation
 
-[![API tests](https://github.com/olivdavid19/cypress-api-automation/actions/workflows/api-tests.yml/badge.svg)](https://github.com/olivdavid19/cypress-api-automation/actions/workflows/api-tests.yml)
+[![Lint](https://github.com/olivdavid19/cypress-api-automation/actions/workflows/lint.yml/badge.svg)](https://github.com/olivdavid19/cypress-api-automation/actions/workflows/lint.yml)
 
 API tests for the [GoRest](https://gorest.co.in/) public REST API, written with Cypress.
 
@@ -25,15 +25,17 @@ API tests for the [GoRest](https://gorest.co.in/) public REST API, written with 
 
 ## Run locally
 
-You need Node.js 20+ and a free GoRest token from https://gorest.co.in/consumer/login.
+You need Node.js 22+ (see `.nvmrc`) and a free GoRest token from https://gorest.co.in/consumer/login.
 
 ```bash
 npm ci
 cp cypress.example.env.json cypress.env.json   # then add your token as ACCESS_TOKEN
 npm test                                       # headless run
 npm run cy:open                                # Cypress UI
+npm run lint                                   # ESLint
 ```
 
 ## CI
 
-GitHub Actions runs the suite on every push to `main` and on every pull request. The token comes from the `GOREST_TOKEN` repository secret.
+- **Lint** runs on every push to `main` and on every pull request. It needs no token.
+- **API tests** run on demand (Actions → API tests → Run workflow), because they write to the live GoRest API. They read the token from the `GOREST_TOKEN` repository secret.
