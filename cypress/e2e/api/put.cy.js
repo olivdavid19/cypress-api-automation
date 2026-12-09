@@ -1,61 +1,29 @@
-import { faker } from '@faker-js/faker'
+import { newTodo } from '../../support/factories'
 
-describe('PUT /todos', () => {
+describe('PUT /todos/:id', () => {
+  beforeEach(() => cy.setUpUserWithTodo())
+  afterEach(() => cy.tearDownUser())
 
-  context('Deve criar um usuario e todos', () => {
-    const user = {
-      name: faker.person.fullName(),
-      gender: faker.person.sex(),
-      email: faker.internet.email(),
-      status: 'active'
-    }
+  it('updates the todo', function () {
+    const changes = newTodo({ status: 'completed' })
 
-    const todo = {
-      status: 'pending',
-      title: faker.lorem.sentence(3),
-      due_on: faker.date.future().toISOString().replace('Z', '')
-    }
-
-    //Criar user
-    beforeEach(() => {
-      cy.postUser(user).then(response => {
-        expect(response.status).to.eql(201)
-        Cypress.env('USER_ID', response.body.id)
-
-        cy.postTodoForUser(response.body.id, todo).then(response => {
-          expect(response.status).to.eql(201)
-          Cypress.env('TODO_ID', response.body.id)
-        })
-      })
+    cy.updateTodo(this.todoId, changes).then(({ status, body }) => {
+      expect(status).to.eq(200)
+      expect(body).to.include({ title: changes.title, status: changes.status })
+      expect(body.due_on.startsWith(changes.due_on), `due_on ${body.due_on} starts with ${changes.due_on}`).to.be.true
     })
+  })
 
-    //Deletar user
-    afterEach(() => {
-      cy.deleteUserById(Cypress.env('USER_ID')).then(response => {
-        expect(response.status).to.eql(204)
-      })
-    })
+  // GoRest answers unauthenticated writes on existing todos with 404 instead of 401.
+  // Either is acceptable; what matters is that the todo did not change.
+  it('does not update the todo without a token', function () {
+    cy.updateTodo(this.todoId, newTodo({ status: 'completed' }), { auth: false })
+      .its('status')
+      .should('be.oneOf', [401, 404])
 
-    it('Deve atualizar "todos" do usuario', () => {
-      const newTodo = {
-        status: 'completed',
-        title: faker.lorem.sentence(3),
-        due_on: faker.date.future().toISOString().replace('Z', '')
-      }
-
-      cy.putTodoById(Cypress.env('TODO_ID'), newTodo).then(response => {
-        expect(response.status).to.eql(200)
-        expect(response.body.status).to.eql(newTodo.status)
-        expect(response.body.title).to.eql(newTodo.title)
-        expect(response.body.due_on).to.contain(newTodo.due_on)
-      })
-    })
-
-    it('Deve falhar na atualização de "todos" sem token', () => {
-      cy.putTodoByIdNoToken(Cypress.env('TODO_ID'), todo).then(response => {
-        expect(response.status).to.be.equal(404)
-        expect(response.statusText).to.eql('Not Found')
-      })
+    cy.getTodoById(this.todoId).then(({ status, body }) => {
+      expect(status).to.eq(200)
+      expect(body).to.include({ title: this.todo.title, status: this.todo.status })
     })
   })
 })

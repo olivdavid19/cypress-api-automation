@@ -1,172 +1,93 @@
-const { expect } = require("chai").use(require('chai-json-schema'));
-import { faker } from '@faker-js/faker'
+const todoSchema = {
+  type: 'object',
+  required: ['id', 'user_id', 'title', 'due_on', 'status'],
+  properties: {
+    id: { type: 'number' },
+    user_id: { type: 'number' },
+    title: { type: 'string' },
+    due_on: { type: ['string', 'null'] },
+    status: { type: 'string', enum: ['pending', 'completed'] },
+  },
+}
 
 describe('GET /todos', () => {
-
-  it('Deve retornar no maximo 10 "todos" de usuarios', () => {
-    cy.getTodos().then(response => {
-      expect(response.status).to.be.equal(200)
-      expect(response.body).to.be.a('array')
-      expect(response.body).not.to.be.empty
+  it('returns a page of at most 10 todos by default', () => {
+    cy.getTodos().then(({ status, body }) => {
+      expect(status).to.eq(200)
+      expect(body).to.be.an('array').that.is.not.empty
+      expect(body.length).to.be.at.most(10)
     })
   })
 
-  const numbers = [1, 100]
-  numbers.forEach(n => {
-    it(`Deve retornar ${n} "todos" de usuarios`, () => {
-      cy.getNumberOfTodos(n).then(response => {
-        expect(response.status).to.be.equal(200)
-        expect(response.body).to.be.a('array')
-        expect(response.body).not.to.be.empty
-        expect(response.body.length).to.eql(n)
+  ;[1, 100].forEach((perPage) => {
+    it(`returns exactly ${perPage} todos when per_page=${perPage}`, () => {
+      cy.getTodos({ per_page: perPage }).then(({ status, body }) => {
+        expect(status).to.eq(200)
+        expect(body).to.have.length(perPage)
       })
     })
   })
 
-  //Estou suponto que esse é o comportamento esperado, dado que 100 é o máximo
-  it(`Deve retornar 10 "todos" se pesquisarmos por 101 de usuarios`, () => {
-    cy.getNumberOfTodos('101').then(response => {
-      expect(response.status).to.be.equal(200)
-      expect(response.body).to.be.a('array')
-      expect(response.body).not.to.be.empty
-      expect(response.body.length).to.eql(10)
+  // Assumption: 100 is the maximum page size, so a larger value falls back to the default (10).
+  it('falls back to 10 todos when per_page is above the maximum', () => {
+    cy.getTodos({ per_page: 101 }).then(({ status, body }) => {
+      expect(status).to.eq(200)
+      expect(body).to.have.length(10)
     })
   })
 
-
-  it('Deve retornar "todos" com status completed', () => {
-    cy.getTodosWithStatus('completed').then(response => {
-      expect(response.status).to.be.equal(200)
-      expect(response.body).to.be.a('array')
-      expect(response.body).not.to.be.empty
+  it('returns todos that match the schema', () => {
+    cy.getTodos().then(({ status, body }) => {
+      expect(status).to.eq(200)
+      body.forEach((todo) => expect(todo).to.be.jsonSchema(todoSchema))
     })
   })
 
-  it('Deve retornar nenhum "todos"', () => {
-    cy.getTodosWithStatus('wrong').then(response => {
-      expect(response.status).to.be.equal(200)
-      expect(response.body).to.be.a('array')
-      expect(response.body).to.be.empty
+  it('filters todos by status', () => {
+    cy.getTodos({ status: 'completed' }).then(({ status, body }) => {
+      expect(status).to.eq(200)
+      expect(body).to.be.an('array').that.is.not.empty
+      body.forEach((todo) => expect(todo.status).to.eq('completed'))
     })
   })
 
-  it('Deve fazer validação JSON schema', () => {
-    const schema = {
-      title: 'Check JSON schema',
-      type: 'object',
-      properties: {
-        id: {
-          type: 'number',
-          minimum: 5
-        },
-        user_id: {
-          type: 'number',
-          minimum: 7
-        },
-        title: {
-          type: 'string'
-        },
-        due_on: {
-          type: 'string'
-        },
-        status: {
-          type: 'string'
-        }
-      },
-      required: [
-        'id',
-        'user_id',
-        'title',
-        'due_on',
-        'status'
-      ]
+  it('returns an empty list for an unknown status', () => {
+    cy.getTodos({ status: 'wrong' }).then(({ status, body }) => {
+      expect(status).to.eq(200)
+      expect(body).to.be.an('array').that.is.empty
+    })
+  })
+
+  context('todos of a specific user', () => {
+    beforeEach(() => cy.setUpUserWithTodo())
+    afterEach(() => cy.tearDownUser())
+
+    const expectOnlyTheUserTodo = (body, todo) => {
+      expect(body).to.have.length(1)
+      expect(body[0]).to.include({ title: todo.title, status: todo.status })
+      expect(body[0].due_on.startsWith(todo.due_on), `due_on ${body[0].due_on} starts with ${todo.due_on}`).to.be.true
     }
 
-    cy.getTodos().then(response => {
-      expect(response.status).to.be.equal(200)
-      expect(response.body[0]).to.be.jsonSchema(schema);
-    })
-  })
-
-  it('Deve retornar "todos" de usuário com status completed', () => {
-    cy.getTodosWithStatus('completed').then(response => {
-      expect(response.status).to.eql(200)
-
-      for (let i = 0; i < 10; i++) {
-        expect(response.body[i].status).to.eql('completed');
-      }
-    })
-  })
-
-  describe('Deve retornar "todos" de um usuario', () => {
-    const user = {
-      name: faker.person.fullName(),
-      gender: faker.person.sex(),
-      email: faker.internet.email(),
-      status: 'active'
-    }
-
-    const todo = {
-      status: 'pending',
-      title: faker.lorem.sentence(3),
-      due_on: faker.date.future()
-    }
-
-    //Criar user e todo
-    before(() => {
-      cy.postUser(user).then(response => {
-        expect(response.status).to.eql(201)
-        Cypress.env('USER_ID', response.body.id)
-
-        cy.postTodoForUser(Cypress.env('USER_ID'), todo).then(response => {
-          expect(response.status).to.eql(201)
-        })
+    it('via the user_id query parameter', function () {
+      cy.getTodos({ user_id: this.userId }).then(({ status, body }) => {
+        expect(status).to.eq(200)
+        expectOnlyTheUserTodo(body, this.todo)
       })
     })
 
-    //Deletar user
-    after(() => {
-      cy.deleteUserById(Cypress.env('USER_ID')).then(response => {
-        expect(response.status).to.eql(204)
-      })
-    })
-
-    it('Via parametro', () => {
-      cy.getTodosFromUserParam(Cypress.env('USER_ID')).then(response => {
-        expect(response.status).to.be.equal(200)
-        expect(response.body.length).to.eql(1)
-        expect(response.body[0].status).to.eql(todo.status)
-        expect(response.body[0].title).to.eql(todo.title)
-        expect(response.body.due_on).to.contain(todo.due_on)
-      })
-    })
-
-    it('Via URL', () => {
-      cy.getTodosFromUserUrl(Cypress.env('USER_ID')).then(response => {
-        expect(response.status).to.be.equal(200)
-        expect(response.body.length).to.eql(1)
-        expect(response.body[0].status).to.eql(todo.status)
-        expect(response.body[0].title).to.eql(todo.title)
-        expect(response.body.due_on).to.contain(todo.due_on)
+    it('via /users/:id/todos', function () {
+      cy.getUserTodos(this.userId).then(({ status, body }) => {
+        expect(status).to.eq(200)
+        expectOnlyTheUserTodo(body, this.todo)
       })
     })
   })
 
-  it('Deve falhar quando utilizar URL errada', () => {
-    cy.request({
-      method: 'GET',
-      url: '/todoss',
-      failOnStatusCode: false,
-    }).then(response => {
-      expect(response.status).to.be.equal(404)
-      expect(response.statusText).to.be.equal('Not Found')
-    })
+  it('returns 404 for an unknown endpoint', () => {
+    cy.api({ url: '/todoss' }).its('status').should('eq', 404)
   })
 
-  it('Deve falhar quando utilizar um ID errado', () => {
-    cy.getTodosFromId('wrong').then(response => {
-      expect(response.status).to.be.equal(404)
-      expect(response.statusText).to.eql('Not Found')
-    })
+  it('returns 404 for an invalid todo id', () => {
+    cy.getTodoById('wrong').its('status').should('eq', 404)
   })
 })

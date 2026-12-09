@@ -1,216 +1,58 @@
-const authorization = `Bearer ${Cypress.env('ACCESS_TOKEN')}`
+import { newTodo, newUser } from './factories'
 
-// GET requisição que testa a obtenção de "todos" de usuarios
-Cypress.Commands.add('getTodos', function () {
-    cy.request({
-        method: 'GET',
-        url: '/todos',
-        headers: {
-            authorization
-        },
-        failOnStatusCode: false
-    }).then(function (response) {
-        return response
-    })
+// Every request goes through here: auth header on by default, never fail on status
+// so tests can assert error codes.
+Cypress.Commands.add('api', ({ method = 'GET', url, body, qs, auth = true }) => {
+  return cy.request({
+    method,
+    url,
+    body,
+    qs,
+    headers: auth ? { authorization: `Bearer ${Cypress.env('ACCESS_TOKEN')}` } : {},
+    failOnStatusCode: false,
+  })
 })
 
-// GET requisição que testa a obtenção de "todos" de usuarios com status esperado
-Cypress.Commands.add('getTodosWithStatus', function (expectedStatus) {
-    cy.request({
-        method: 'GET',
-        url: '/todos',
-        headers: {
-            authorization
-        },
-        qs: {
-            status: expectedStatus
-        },
-        failOnStatusCode: false
-    }).then(function (response) {
-        return response
-    })
+// Users
+Cypress.Commands.add('createUser', (user) => cy.api({ method: 'POST', url: '/users', body: user }))
+Cypress.Commands.add('deleteUser', (userId) => cy.api({ method: 'DELETE', url: `/users/${userId}` }))
+
+// Todos
+Cypress.Commands.add('getTodos', (qs) => cy.api({ url: '/todos', qs }))
+Cypress.Commands.add('getTodoById', (todoId) => cy.api({ url: `/todos/${todoId}` }))
+Cypress.Commands.add('getUserTodos', (userId) => cy.api({ url: `/users/${userId}/todos` }))
+Cypress.Commands.add('createTodo', (todo) => cy.api({ method: 'POST', url: '/todos', body: todo }))
+Cypress.Commands.add('createTodoForUser', (userId, todo, { auth = true } = {}) =>
+  cy.api({ method: 'POST', url: `/users/${userId}/todos`, body: todo, auth }))
+Cypress.Commands.add('updateTodo', (todoId, todo, { auth = true } = {}) =>
+  cy.api({ method: 'PUT', url: `/todos/${todoId}`, body: todo, auth }))
+Cypress.Commands.add('deleteTodo', (todoId, { auth = true } = {}) =>
+  cy.api({ method: 'DELETE', url: `/todos/${todoId}`, auth }))
+
+// Test data: a fresh user, exposed as the aliases @userId
+Cypress.Commands.add('setUpUser', () => {
+  cy.createUser(newUser()).then(({ status, body }) => {
+    expect(status, 'create user').to.eq(201)
+    cy.wrap(body.id).as('userId')
+  })
 })
 
-// GET requisição que testa a obtenção de um numero de "todos"
-Cypress.Commands.add('getNumberOfTodos', function (number) {
-    cy.request({
-        method: 'GET',
-        url: '/todos',
-        headers: {
-            authorization
-        },
-        qs: {
-            per_page: number
-        },
-        failOnStatusCode: false
-    }).then(function (response) {
-        return response
+// Test data: a fresh user with one todo, exposed as @userId, @todoId and @todo
+Cypress.Commands.add('setUpUserWithTodo', () => {
+  const todo = newTodo()
+  cy.setUpUser()
+  cy.get('@userId').then((userId) => {
+    cy.createTodoForUser(userId, todo).then(({ status, body }) => {
+      expect(status, 'create todo').to.eq(201)
+      cy.wrap(body.id).as('todoId')
+      cy.wrap(todo).as('todo')
     })
+  })
 })
 
-// GET requisição que testa a obtenção de "todos" de usuario especifico via parametro
-Cypress.Commands.add('getTodosFromUserParam', function (user) {
-    cy.request({
-        method: 'GET',
-        url: '/todos',
-        headers: {
-            authorization
-        },
-        qs: {
-            user_id: user
-        },
-        failOnStatusCode: false
-    }).then(function (response) {
-        return response
-    })
-})
-
-// GET requisição que testa a obtenção de "todos" de usuario especifico via URL
-Cypress.Commands.add('getTodosFromUserUrl', function (user) {
-    cy.request({
-        method: 'GET',
-        url: `/users/${user}/todos`,
-        headers: {
-            authorization
-        },
-        failOnStatusCode: false
-    }).then(function (response) {
-        return response
-    })
-})
-
-// GET requisição que testa a obtenção de "todos" de um id
-Cypress.Commands.add('getTodosFromId', function (id) {
-    cy.request({
-        method: 'GET',
-        url: `/todos/${id}`,
-        headers: {
-            authorization
-        },
-        failOnStatusCode: false
-    }).then(function (response) {
-        return response
-    })
-})
-
-// POST requisição que testa o cadastro de usuario
-Cypress.Commands.add('postUser', function (payload) {
-    cy.request({
-        method: 'POST',
-        url: '/users',
-        body: payload,
-        headers: {
-            authorization
-        },
-        failOnStatusCode: false
-    }).then(function (response) {
-        return response
-    })
-})
-
-// POST requisição que testa o cadastro de todo para um usuario
-Cypress.Commands.add('postTodoForUser', function (userId, payload) {
-    cy.request({
-        method: 'POST',
-        url: `/users/${userId}/todos`,
-        body: payload,
-        headers: {
-            authorization
-        },
-        failOnStatusCode: false
-    }).then(function (response) {
-        return response
-    })
-})
-
-// POST requisição que testa o cadastro de todo para um usuario
-Cypress.Commands.add('postTodo', function (payload) {
-    cy.request({
-        method: 'POST',
-        url: '/todos',
-        body: payload,
-        headers: {
-            authorization
-        },
-        failOnStatusCode: false
-    }).then(function (response) {
-        return response
-    })
-})
-
-// POST requisição que testa o cadastro de todo para um usuario sem token
-Cypress.Commands.add('postTodoForUserNoToken', function (userId, payload) {
-    cy.request({
-        method: 'POST',
-        url: `/users/${userId}/todos`,
-        body: payload,
-        failOnStatusCode: false
-    }).then(function (response) {
-        return response
-    })
-})
-
-//DELETE requisição que testa o deletar de um todo por ID do usuario
-Cypress.Commands.add('deleteUserById', function (userId) {
-    cy.request({
-        method: 'DELETE',
-        url: `/users/${userId}`,
-        headers: {
-            authorization
-        },
-        failOnStatusCode: false
-    }).then(function (response) {
-        return response
-    })
-})
-
-//DELETE requisição que testa o deletar de um todo por ID
-Cypress.Commands.add('deleteTodoById', function (todoId) {
-    cy.request({
-        method: 'DELETE',
-        url: `/todos/${todoId}`,
-        headers: {
-            authorization
-        },
-        failOnStatusCode: false
-    }).then(function (response) {
-        return response
-    })
-})
-
-//DELETE requisição que testa o deletar de um todo por ID sem token
-Cypress.Commands.add('deleteTodoByIdNoToken', function (todoId) {
-    cy.request({
-        method: 'DELETE',
-        url: `/todos/${todoId}`,
-        failOnStatusCode: false
-    }).then(function (response) {
-        return response
-    })
-})
-
-//PUT requisição que atualiza o cadastro de todo
-Cypress.Commands.add('putTodoById', function (todoId, payload) {
-    cy.request({
-        method: 'PUT',
-        url: `/todos/${todoId}`,
-        headers: {
-            authorization
-        },
-        body: payload,
-        failOnStatusCode: false
-    }).then(function (response) {
-        return response
-    })
-})
-
-//PUT requisição que atualiza o cadastro de todo sem token
-Cypress.Commands.add('putTodoByIdNoToken', function (todoId) {
-    cy.request({
-        method: 'PUT',
-        url: `/todos/${todoId}`,
-        failOnStatusCode: false
-    }).then(function (response) {
-        return response
-    })
+// Clean-up: deleting the user also removes its todos
+Cypress.Commands.add('tearDownUser', () => {
+  cy.get('@userId').then((userId) => {
+    cy.deleteUser(userId).its('status').should('eq', 204)
+  })
 })
